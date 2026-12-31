@@ -1,0 +1,70 @@
+<Project>
+
+  <PropertyGroup Label="Building">
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DebugType>embedded</DebugType>
+    <!-- Training and compiling networks takes far too long without optimization. -->
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <!-- Nothing here needs the parts of .NET for web and desktop programs. -->
+    <DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
+    <IsTestProject>$(MSBuildProjectName.EndsWith('.Tests'))</IsTestProject>
+    <IsAotCompatible Condition="!$(IsTestProject)">true</IsAotCompatible>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Checking the code">
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The setting above does not reach the warnings of MSBuild and the .NET SDK. -->
+    <MSBuildTreatWarningsAsErrors>true</MSBuildTreatWarningsAsErrors>
+    <!-- News about vulnerable packages and outdated .NET versions must not stop the build, and neither must a file that is in use for a moment. -->
+    <WarningsNotAsErrors>NU1900;NU1901;NU1902;NU1903;NU1904;NU1905;NETSDK1138;MSB3026</WarningsNotAsErrors>
+    <!-- All rules, except for those in .editorconfig. Without a mode of their own, the style rules would stay off. -->
+    <AnalysisMode>All</AnalysisMode>
+    <AnalysisModeStyle>All</AnalysisModeStyle>
+    <MSTestAnalysisMode>All</MSTestAnalysisMode>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <VerifyReferenceAotCompatibility>true</VerifyReferenceAotCompatibility>
+    <!-- The compiler looks for unneeded usings only while it writes the documentation. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <CopyDocumentationFileToOutputDirectory>false</CopyDocumentationFileToOutputDirectory>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Running">
+    <!-- Numbers look the same on every computer. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- English is part of the packages themselves, so this leaves out all translations. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- Native programs use the thread pool of Windows by default, which is slower at handing out many small pieces of work. -->
+    <UseWindowsThreadPool>false</UseWindowsThreadPool>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Publishing native programs">
+    <OptimizationPreference>Speed</OptimizationPreference>
+    <!-- Without the instructions of the publishing computer's processor, vectors would run several times slower. -->
+    <IlcInstructionSet>native</IlcInstructionSet>
+    <StackTraceSupport>false</StackTraceSupport>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Testing">
+    <!-- The tested code uses all processors by itself. -->
+    <MSTestParallelizeScope>None</MSTestParallelizeScope>
+  </PropertyGroup>
+
+  <ItemGroup Condition="!$(IsTestProject)">
+    <InternalsVisibleTo Include="$(MSBuildProjectName).Tests" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(IsTestProject)">
+    <PackageReference Include="MSTest" Version="4.5.3" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(IsTestProject)">
+    <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting.Combinatorial" />
+    <!-- Without this, MSTest looks only for public tests. -->
+    <AssemblyAttribute Include="Microsoft.VisualStudio.TestTools.UnitTesting.DiscoverInternalsAttribute" />
+  </ItemGroup>
+
+</Project>

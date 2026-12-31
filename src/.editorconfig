@@ -1,0 +1,39 @@
+root = true
+
+[*.cs]
+csharp_style_namespace_declarations = file_scoped
+csharp_style_var_elsewhere = true
+csharp_style_var_for_built_in_types = true
+csharp_style_var_when_type_is_apparent = true
+
+# Directory.Build.props turns all rules on. The following ones do not fit this code.
+
+# Random numbers have to be repeatable here, not secret.
+dotnet_diagnostic.CA5394.severity = none
+
+# Names and short comments explain the code, not documentation comments.
+dotnet_diagnostic.CS1591.severity = none
+
+# A default branch stands for all other values on purpose. The compiler itself rejects switch expressions with gaps.
+dotnet_diagnostic.IDE0010.severity = none
+dotnet_diagnostic.IDE0072.severity = none
+
+# Special cases return early instead of becoming part of one long expression.
+dotnet_diagnostic.IDE0046.severity = none
+
+# Most results that nobody needs are fine. CA1806 finds the calls where ignoring them is a mistake.
+dotnet_diagnostic.IDE0058.severity = none
+
+# Together with var there has to be ToArray(), so it is written like that everywhere.
+dotnet_diagnostic.IDE0305.severity = none
+
+[LookupNetworks.Compiler/Networks/*.cs]
+# A network is plain data, the same as in its file.
+dotnet_diagnostic.CA1819.severity = none
+
+[*.Tests/**.cs]
+# MSTest creates the test classes.
+dotnet_diagnostic.CA1812.severity = none
+
+# The tested code cannot be canceled, so a test that takes too long has to be abandoned.
+dotnet_diagnostic.MSTEST0045.severity = none

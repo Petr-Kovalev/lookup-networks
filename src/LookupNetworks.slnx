@@ -1,0 +1,20 @@
+<Solution>
+  <Configurations>
+    <BuildType Name="Release" />
+  </Configurations>
+  <Folder Name="/Solution Items/">
+    <File Path="../.github/workflows/dotnet.yml" />
+    <File Path="../docs/compiler.md" />
+    <File Path="../docs/learning.md" />
+    <File Path="../docs/network-format.md" />
+    <File Path="../docs/related-work.md" />
+    <File Path="../docs/theory.md" />
+    <File Path="../README.md" />
+    <File Path=".editorconfig" />
+    <File Path="Directory.Build.props" />
+  </Folder>
+  <Project Path="LookupNetworks.Training/LookupNetworks.Training.csproj" DefaultStartup="true" />
+  <Project Path="LookupNetworks.Training.Tests/LookupNetworks.Training.Tests.csproj" />
+  <Project Path="LookupNetworks.Compiler/LookupNetworks.Compiler.csproj" />
+  <Project Path="LookupNetworks.Compiler.Tests/LookupNetworks.Compiler.Tests.csproj" />
+</Solution>
