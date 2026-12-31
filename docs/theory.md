@@ -80,6 +80,18 @@ Every function of *k* bits is a sum of products of up to *k* of these bits, each
 - **How likeness fades:** an untrained layer tosses a coin wherever two images reach different addresses. With six inputs per lookup and three outputs per unit, 5 % of different bits become about 18 % after one such layer, 30 % after two and 35 % after three. Images that have nothing in common differ in 37 %. So at the top of a long chain all images look equally different, and there is nothing to learn from. This is why every hidden layer reads all those below it: the first one, where similar images still look similar, then reaches every other.
 - **How votes become certain:** if *N* votes were coin tosses, their sum would miss its average by about √*N* / 2, the *spread*. If each is right a little more often than wrong, the lead grows with *N* itself. So many weak votes make a sure answer, as long as they err independently, and all margins and levels are measured in spreads.
 
+## Votes as probability
+
+The class with the largest product of probabilities also has the largest sum of their logarithms. So voters multiply their opinions by adding numbers, and counting votes is the simplest form of it:
+
+```
+P(class)  ∝  q^score  =  q^offset · q · q · … · q        one factor q > 1 for each vote
+```
+
+- **Every vote is worth the same:** it multiplies the odds of its class against every other class by *q*. One vote says very little and cannot rule a class out, but many of them multiply to near certainty. The highest score wins whatever *q* is, so the network does not need to know it.
+- **Weight comes from many votes:** a factorization machine votes with real numbers (logits), so a single one can favour a class strongly or almost rule it out. Among lookups, a class gets more weight only when more of them vote for it. With the same number of lookups this costs little accuracy, and only counting is left to do.
+- **Why lookups learn together:** multiplying is exact only if the voters are independent within each class. Voters that look at the same image are not, so if each learns alone, what several of them see counts several times. Lookups learn from their common score instead. A class that is clearly on the right side changes nothing, and otherwise all of them get the same correction, so they make up for each other's mistakes. For voters as weak as a lookup, this matters far more than the strength of a vote.
+
 ## Limits
 
 - **What a single layer cannot do:** [Minsky and Papert (1969)](https://doi.org/10.7551/mitpress/11301.001.0001) studied sums of functions that each see only a few points, or only a small patch of the image. They proved, for example, that no such sum can tell whether a figure is connected. A single layer of lookups is such a sum, and so is a factorization machine of a fixed order. Where clues have to be combined that lie further apart than a lookup can see, more lookups cannot replace another layer.
