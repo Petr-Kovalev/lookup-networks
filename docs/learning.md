@@ -22,6 +22,8 @@ A **lookup** takes up to six input bits as an address. For each unit it has a ta
 score(u) = offset(u) + number of lookups l with counter(l, u, address(l)) ≥ 0
 ```
 
+Six bits are a compromise. Each further bit [doubles the table](theory.md#what-it-costs) and almost doubles the formula of every vote, so the same amount of code has room for fewer lookups. Networks with seven or eight bits then hardly gain on the characters and lose on the clothes, and those with four are worse on everything but QMNIST. Six is also where the votes of a table are exactly one 64-bit number, with which the compiler calculates.
+
 Units that share their lookups form a **block**. The ten classes are one block, and every hidden layer consists of blocks of 16 units with 128 lookups. So one address serves many units, and all layers learn by the same rule. The first hidden layer reads the bits of the pixels, and every further one reads all hidden layers below it.
 
 A hidden unit passes on how strongly it fires, as three bits: whether its score reaches *spread*, 0 and −*spread*. The spread is the standard deviation that the score would have if all votes were coin tosses: √lookups / 2, rounded down.
@@ -58,7 +60,7 @@ The network in [Network format](network-format.md#example) gets a training image
 - **Start.** Units of the last hidden layer that vote alike also get the same corrections, so they would stay alike forever. Hidden units therefore start as different rows of a Hadamard matrix: the counter of unit *u* at address *a* of lookup *l* is −1 if the binary number (*l* XOR *a*) AND (*u* + 1) has an odd number of ones, and 0 otherwise. In a group that shares its tables, *l* is the number of the group. Any two units then vote alike in exactly half of all cases. The counters of the classes simply start at 0. All offsets start at minus half of the lookups, so that coin tosses would give a score of zero.
 - **Balance.** A unit that is on for all images tells nothing. The offset is one more counter, which every image reaches, so it moves in steps of only 1/1024 of a vote, and the score takes its whole part. For hidden units it also moves a little against the sign of the score, until about half of the scores are positive. This is the only step that does not follow the corrections, but it too leaves out the images that teach nothing.
 - **Constant pixels.** Where all images of a batch are the same, such as at a black border, a lookup is nothing but a second offset, and it learns nothing from this batch. Otherwise hundreds of these lookups would move in step and change their votes all at once, which can drown all others.
-- **Calming down.** The strength of the class corrections and of the balance falls to 1 in the second half of the training, so the last images do not count more than all others.
+- **Calming down.** The strength of the class corrections and of the balance falls to 1 in the second half of the training, so the last images do not count more than all others. This is why it starts at 16. Only the sign of a counter votes, so the number itself means nothing, but it leaves room for smaller whole numbers: here, and where the corrections of hidden units lose their fractions. Starting at 4 or 64 would work as well, if the steps of the offsets change along.
 
 ## Wiring
 
