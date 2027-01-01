@@ -10,63 +10,82 @@ internal sealed class WiringTests
 {
     private const int InputsPerLookup = Wiring.InputsPerLookup;
     private const int LookupsPerBlock = NetworkShape.LookupsPerBlock;
+    private const int LookupsPerTable = 4;
     private const int CandidateCount = 16;
     private const int PatchSide = 8;
 
+    // From an input of the first lookup of a table to the same place of all four.
+    private static readonly int[] Steps = [0, 1, LabelledImages.Side, LabelledImages.Side + 1];
+
     [TestMethod]
-    internal void ChoosePixels_EveryBlockReadsAllPatchesOfItsWindowInAllKindsOfBits()
+    internal void ChoosePixels_EveryBlockReadsAllCornersOfItsWindowInAllKindsOfBits()
     {
         var batches = ImageBatch.CreateAll(RandomBits.CreateImages(ImageBatch.Size, new Random(1)));
 
         var lookups = Wiring.ChoosePixels(batches, 10 * LookupsPerBlock);
 
-        for (var lookup = 0; lookup < lookups.Length; lookup++)
+        foreach (var (table, firstLookup) in lookups.Chunk(LookupsPerTable).Select(tableLookups => tableLookups[0]).Index())
         {
-            var (block, number) = Math.DivRem(lookup, LookupsPerBlock);
+            var (block, number) = Math.DivRem(table, LookupsPerBlock / LookupsPerTable);
             var (windowRow, windowColumn) = Math.DivRem(block % 9, 3);
-            var (patchRow, patchColumn) = Math.DivRem(number / ImageEncoder.PlaneCount, 4);
-            foreach (var input in lookups[lookup])
+            var (cornerRow, cornerColumn) = Math.DivRem(number / ImageEncoder.PlaneCount, 2);
+            foreach (var input in firstLookup)
             {
                 var (plane, pixel) = Math.DivRem(input, LabelledImages.PixelCount);
                 var (row, column) = Math.DivRem(pixel, LabelledImages.Side);
                 Assert.AreEqual(number % ImageEncoder.PlaneCount, plane);
-                Assert.IsInRange(0, PatchSide - 1, row - (7 * windowRow) - (2 * patchRow));
-                Assert.IsInRange(0, PatchSide - 1, column - (7 * windowColumn) - (2 * patchColumn));
+                Assert.IsInRange(0, PatchSide - 1, row - (7 * windowRow) - (5 * cornerRow));
+                Assert.IsInRange(0, PatchSide - 1, column - (7 * windowColumn) - (5 * cornerColumn));
             }
         }
     }
 
-    // The candidates of a lookup stand at equal distances in the list of all sets of six pixels.
     [TestMethod]
-    internal void ChoosePixels_TakesTheCandidateThatWouldClassifyTheMostImagesAlone()
+    internal void ChoosePixels_LookupsOfATableReadTheSamePlacesOnePixelApart()
     {
-        const int lookupCount = LookupsPerBlock;
+        var batches = ImageBatch.CreateAll(RandomBits.CreateImages(ImageBatch.Size, new Random(1)));
+
+        var lookups = Wiring.ChoosePixels(batches, LookupsPerBlock);
+
+        foreach (var tableLookups in lookups.Chunk(LookupsPerTable))
+        {
+            Assert.AreSequenceEqual(
+                Steps.SelectMany(step => tableLookups[0].Select(input => input + step)), tableLookups.SelectMany(inputs => inputs));
+        }
+    }
+
+    // The candidates of a table stand at equal distances in the list of all sets of six pixels.
+    [TestMethod]
+    internal void ChoosePixels_TakesTheCandidateWhoseLookupsWouldClassifyTheMostImagesAlone()
+    {
+        const int tableCount = LookupsPerBlock / LookupsPerTable;
         var batch = ImageBatch.CreateAll(RandomBits.CreateImages(ImageBatch.Size, new Random(1))).Single();
         var images = batch.Labels.Select((label, image) => (Label: label, Inputs: batch.GetInputs(image))).ToArray();
-        var distance = CountSets(PatchSide * PatchSide, InputsPerLookup) / (CandidateCount * lookupCount);
+        var distance = CountSets(PatchSide * PatchSide, InputsPerLookup) / (CandidateCount * tableCount);
 
-        var lookups = Wiring.ChoosePixels([batch], lookupCount);
+        var lookups = Wiring.ChoosePixels([batch], LookupsPerBlock);
 
-        for (var lookup = 0; lookup < lookupCount; lookup++)
+        foreach (var (table, tableLookups) in lookups.Chunk(LookupsPerTable).Index())
         {
-            var (patch, plane) = Math.DivRem(lookup, ImageEncoder.PlaneCount);
+            var (corner, plane) = Math.DivRem(table, ImageEncoder.PlaneCount);
             var candidates = Enumerable.Range(0, CandidateCount)
-                .Select(candidate => FindSet(((candidate * lookupCount) + lookup) * distance, PatchSide * PatchSide, InputsPerLookup))
-                .Select(pixels => Array.ConvertAll(pixels, pixel => GetInput(plane, patch, pixel)));
-            Assert.AreSequenceEqual(candidates.MaxBy(CountRightAnswers), lookups[lookup]);
+                .Select(candidate => FindSet(((candidate * tableCount) + table) * distance, PatchSide * PatchSide, InputsPerLookup))
+                .Select(pixels => Array.ConvertAll(pixels, pixel => GetInput(plane, corner, pixel)));
+            Assert.AreSequenceEqual(candidates.MaxBy(CountRightAnswers), tableLookups[0]);
         }
 
-        static int GetInput(int plane, int patch, int pixel)
+        static int GetInput(int plane, int corner, int pixel)
         {
-            var row = (patch / 4 * 2) + (pixel / PatchSide);
-            var column = (patch % 4 * 2) + (pixel % PatchSide);
+            var row = (corner / 2 * 5) + (pixel / PatchSide);
+            var column = (corner % 2 * 5) + (pixel % PatchSide);
             return (((plane * LabelledImages.Side) + row) * LabelledImages.Side) + column;
         }
 
-        int CountRightAnswers(int[] inputs)
+        int CountRightAnswers(int[] firstInputs)
         {
-            return images.GroupBy(image => string.Concat(inputs.Select(input => image.Inputs[input])), image => image.Label)
-                .Sum(labels => labels.CountBy(label => label).Max(count => count.Value));
+            return Steps.Sum(step => images
+                .GroupBy(image => string.Concat(firstInputs.Select(input => image.Inputs[input + step])), image => image.Label)
+                .Sum(labels => labels.CountBy(label => label).Max(count => count.Value)));
         }
     }
 

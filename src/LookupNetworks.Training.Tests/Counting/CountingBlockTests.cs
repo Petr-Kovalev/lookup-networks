@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.Intrinsics;
 using LookupNetworks.Training.Counting;
 
 namespace LookupNetworks.Training.Tests.Counting;
@@ -9,12 +10,15 @@ internal sealed class CountingBlockTests
     private const int UnitCount = CountingBlock.UnitCount;
     private const int InputCount = 50;
 
-    [TestMethod, CombinatorialData]
-    internal void CountVotes_AddsTheVotesOfAllLookupsToTheOffset([CombinatorialValues(5, 300)] int lookupCount)
+    [TestMethod]
+    [DataRow(5, 1)]
+    [DataRow(300, 1)]
+    [DataRow(300, 4)]
+    internal void CountVotes_AddsTheVotesOfAllLookupsToTheOffset(int lookupCount, int lookupsPerTable)
     {
         var random = new Random(lookupCount);
         var bits = RandomBits.CreateVectors(InputCount, random);
-        var block = RandomBlocks.Create(lookupCount, InputCount, random);
+        var block = RandomBlocks.Create(lookupCount, InputCount, random, lookupsPerTable);
         RandomBlocks.Train(block, bits, random);
 
         block.CountVotes(bits);
@@ -32,14 +36,14 @@ internal sealed class CountingBlockTests
         }
     }
 
-    [TestMethod]
-    internal void CreateHidden_AnyTwoUnitsVoteAlikeInHalfOfAllCases()
+    [TestMethod, CombinatorialData]
+    internal void CreateHidden_AnyTwoUnitsVoteAlikeInHalfOfAllCases([CombinatorialValues(1, 4)] int lookupsPerTable)
     {
         const int lookupCount = NetworkShape.LookupsPerBlock;
         const int halfOfAllCases = lookupCount * 64 / 2;
         int[] inputs = [0, 1, 2, 3, 4, 5];
 
-        var block = CountingBlock.CreateHidden(Enumerable.Repeat(inputs, lookupCount).ToArray());
+        var block = CountingBlock.CreateHidden(Enumerable.Repeat(inputs, lookupCount).ToArray(), lookupsPerTable);
 
         var tables = block.ToLookupBlock(UnitCount, firstInput: 0).Tables;
         for (var unit = 0; unit < UnitCount; unit++)
@@ -84,6 +88,22 @@ internal sealed class CountingBlockTests
         block.Learn(RandomBlocks.AllImages, balance: 0, below: null);
 
         Assert.AreSequenceEqual([0b1111UL, 0b0000UL], block.ToLookupBlock(unitCount: 1, firstInput: 0).Tables.Select(tables => tables[0]));
+    }
+
+    // The first image reaches both addresses of the first table, but only one of the second.
+    [TestMethod]
+    internal void Learn_TeachesAllLookupsWithTheSameTable()
+    {
+        var onlyFirstImage = Vector256.Create(1UL, 0, 0, 0);
+        var block = new CountingBlock([[0], [1], [0], [0]], lookupsPerTable: 2);
+        block.CountVotes([onlyFirstImage, ~onlyFirstImage]);
+        block.Corrections.Fill(-1);
+        int[] firstImage = [0];
+
+        block.Learn(firstImage, balance: 0, below: null);
+
+        Assert.AreSequenceEqual(
+            [0b00UL, 0b00UL, 0b01UL, 0b01UL], block.ToLookupBlock(unitCount: 1, firstInput: 0).Tables.Select(tables => tables[0]));
     }
 
     // An offset counts in steps of 1/1024 of a vote.

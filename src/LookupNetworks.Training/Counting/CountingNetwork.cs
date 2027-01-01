@@ -26,14 +26,19 @@ internal sealed class CountingNetwork : IClassifier
         _hiddenLayers = new CountingLayer[shape.HiddenLayerCount];
         for (var layer = 0; layer < _hiddenLayers.Length; layer++)
         {
-            var inputs = layer == 0 ? pixels : Wiring.DealOutputs(layer * shape.OutputsPerLayer, shape.LookupsPerLayer);
-            var blocks = inputs.Chunk(NetworkShape.LookupsPerBlock).Select(CountingBlock.CreateHidden).ToArray();
+            var (inputs, lookupsPerTable) = layer == 0
+                ? (pixels, Wiring.LookupsPerTable)
+                : (Wiring.DealOutputs(layer * shape.OutputsPerLayer, shape.LookupsPerLayer), 1);
+            var blocks = inputs.Chunk(NetworkShape.LookupsPerBlock)
+                .Select(blockInputs => CountingBlock.CreateHidden(blockInputs, lookupsPerTable)).ToArray();
             _hiddenLayers[layer] = new CountingLayer(blocks, _hiddenOutputs, layer * shape.BlocksPerLayer, shape.GetVotesPerOutput(layer));
         }
 
         // Every output of the last layer votes on its own. Lookups that combine several of them are no better, and worse in deep networks.
         var lastOutputs = Enumerable.Range(0, _hiddenOutputs.Bits.Length).TakeLast(shape.OutputsPerLayer);
-        _classBlock = new CountingBlock(shape.HiddenLayerCount == 0 ? pixels : lastOutputs.Select(output => new[] { output }).ToArray());
+        _classBlock = shape.HiddenLayerCount == 0
+            ? new CountingBlock(pixels, Wiring.LookupsPerTable)
+            : new CountingBlock(lastOutputs.Select(output => new[] { output }).ToArray());
     }
 
     void IClassifier.Learn(ImageBatch batch, TrainingProgress progress)

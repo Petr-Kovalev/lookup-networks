@@ -10,38 +10,43 @@ internal static class Wiring
 {
     internal const int InputsPerLookup = 6;
 
-    // Square windows that overlap by half cover the image, and the patches inside a window lie two pixels apart.
+    // This many lookups on pixels share a table. They read the same places of patches that lie one pixel apart, so what the table learns
+    // about a stroke also counts when the stroke has moved a little.
+    internal const int LookupsPerTable = 4;
+
+    // Square windows that overlap by half cover the image. Every corner of a window has one patch for each lookup of a table.
     internal const int WindowCount = WindowsPerSide * WindowsPerSide;
-    internal const int PatchesPerWindow = PatchesPerSide * PatchesPerSide;
+    internal const int PatchesPerWindow = CornersPerSide * CornersPerSide * LookupsPerTable;
 
     private const int WindowsPerSide = 3;
     private const int WindowDistance = 7;
-    private const int PatchesPerSide = 4;
-    private const int PatchDistance = 2;
+    private const int CornersPerSide = 2;
+    private const int CornerDistance = 5;
     private const int PatchSide = 8;
     private const int SampleBatchCount = 20;
 
     // More candidates take longer and hardly change the accuracy.
     private const int CandidateCount = 16;
 
-    // Every lookup reads one kind of bits from six pixels of a patch. The blocks take turns on the windows, and the lookups of a block
-    // on the patches and the kinds of bits. All sets of six pixels form one list, over which the candidates of all lookups are spread evenly.
+    // Every table looks at one kind of bits of six pixels. The blocks take turns on the windows, and the tables of a block on the corners
+    // and the kinds of bits. All sets of six pixels form one list, over which the candidates of all tables are spread evenly.
     internal static int[][] ChoosePixels(ImageBatch[] batches, int lookupCount)
     {
         const int patchPixelCount = PatchSide * PatchSide;
         var sample = batches[..Math.Min(SampleBatchCount, batches.Length)];
-        var distance = CountSets(patchPixelCount, InputsPerLookup) / (CandidateCount * lookupCount);
-        var lookups = new int[lookupCount][];
-        Parallel.For(0, lookupCount, lookup =>
+        var tableCount = lookupCount / LookupsPerTable;
+        var distance = CountSets(patchPixelCount, InputsPerLookup) / (CandidateCount * tableCount);
+        var tables = new int[tableCount][][];
+        Parallel.For(0, tableCount, table =>
         {
-            var firstInput = GetFirstInput(lookup);
-            lookups[lookup] = Enumerable.Range(0, CandidateCount)
-                .Select(candidate => GetSet(((candidate * lookupCount) + lookup) * distance, patchPixelCount, InputsPerLookup))
-                .Select(pixels => Array.ConvertAll(
-                    pixels, pixel => firstInput + (pixel / PatchSide * LabelledImages.Side) + (pixel % PatchSide)))
-                .MaxBy(inputs => CountRightAnswers(inputs, sample))!;
+            var patches = GetPatches(table);
+            tables[table] = Enumerable.Range(0, CandidateCount)
+                .Select(candidate => GetSet(((candidate * tableCount) + table) * distance, patchPixelCount, InputsPerLookup))
+                .Select(pixels => Array.ConvertAll(patches, patch => Array.ConvertAll(
+                    pixels, pixel => patch + (pixel / PatchSide * LabelledImages.Side) + (pixel % PatchSide))))
+                .MaxBy(lookups => lookups.Sum(inputs => CountRightAnswers(inputs, sample)))!;
         });
-        return lookups;
+        return tables.SelectMany(lookups => lookups).ToArray();
     }
 
     // The lookups take the outputs in equal steps, from one block to the next, and every round has another step.
@@ -56,16 +61,17 @@ internal static class Wiring
             .ToArray();
     }
 
-    // The corner of the patch, as an input of the right kind.
-    private static int GetFirstInput(int lookup)
+    // Every patch is given by its first pixel, as an input of the right kind.
+    private static int[] GetPatches(int table)
     {
-        var (block, number) = Math.DivRem(lookup, NetworkShape.LookupsPerBlock);
+        var (block, number) = Math.DivRem(table, NetworkShape.LookupsPerBlock / LookupsPerTable);
         var (windowRow, windowColumn) = Math.DivRem(block % WindowCount, WindowsPerSide);
-        var (patch, plane) = Math.DivRem(number, ImageEncoder.PlaneCount);
-        var (patchRow, patchColumn) = Math.DivRem(patch, PatchesPerSide);
-        var row = (windowRow * WindowDistance) + (patchRow * PatchDistance);
-        var column = (windowColumn * WindowDistance) + (patchColumn * PatchDistance);
-        return (plane * LabelledImages.PixelCount) + (row * LabelledImages.Side) + column;
+        var (corner, plane) = Math.DivRem(number, ImageEncoder.PlaneCount);
+        var (cornerRow, cornerColumn) = Math.DivRem(corner, CornersPerSide);
+        var row = (windowRow * WindowDistance) + (cornerRow * CornerDistance);
+        var column = (windowColumn * WindowDistance) + (cornerColumn * CornerDistance);
+        var patch = (plane * LabelledImages.PixelCount) + (row * LabelledImages.Side) + column;
+        return [patch, patch + 1, patch + LabelledImages.Side, patch + LabelledImages.Side + 1];
     }
 
     // Returns the set at this place of the list. The sets without the last member come first.

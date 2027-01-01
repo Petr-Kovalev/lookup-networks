@@ -9,14 +9,14 @@ internal static class RandomBlocks
     internal static readonly int[] AllImages = Enumerable.Range(0, ImageBatch.Size).ToArray();
 
     // No lookup reads an input twice.
-    internal static CountingBlock Create(int lookupCount, int inputCount, Random random)
+    internal static CountingBlock Create(int lookupCount, int inputCount, Random random, int lookupsPerTable = 1)
     {
         var inputs = Enumerable.Range(0, inputCount).ToArray();
         return new CountingBlock(Enumerable.Range(0, lookupCount).Select(_ =>
         {
             random.Shuffle(inputs);
             return inputs[..Wiring.InputsPerLookup];
-        }).ToArray());
+        }).ToArray(), lookupsPerTable);
     }
 
     internal static void SetCorrections(CountingBlock block, int maximum, Random random)

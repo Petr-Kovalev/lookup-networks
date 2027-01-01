@@ -54,15 +54,16 @@ internal sealed class CountingNetworkTests
     }
 
     // Learning is exact, so every change of its rules changes this number. Fewer errors are better.
+    // This takes as many images as in the program, because rules that learn more slowly at first can be better in the end.
     [TestMethod]
     internal void Learn_MakesThisManyErrorsWithDigitSums()
     {
         var batches = ImageBatch.CreateAll(Dataset.LoadAll().Last().TrainingImages);
         var (trainingBatches, unseenBatches) = (batches[..100], batches[100..]);
 
-        var network = Train(new NetworkShape(HiddenLayerCount: 2, Wiring.WindowCount), trainingBatches, imageCount: 120_000);
+        var network = Train(new NetworkShape(HiddenLayerCount: 2, Wiring.WindowCount), trainingBatches, imageCount: 300_000);
 
-        Assert.AreEqual(new TestResult(ErrorCount: 378, ImageCount: 4_400), Trainer.Test(network, unseenBatches));
+        Assert.AreEqual(new TestResult(ErrorCount: 340, ImageCount: 4_400), Trainer.Test(network, unseenBatches));
     }
 
     private static CountingNetwork Train(NetworkShape shape, ImageBatch[] batches, int imageCount)

@@ -16,7 +16,7 @@ Most of these bits are off, and similar images share more of the others, as in a
 
 ## The network
 
-A **lookup** takes up to six input bits as an address. For each unit it has a table with one counter per address, and it votes for the unit if the counter at the current address is not negative. The **score** of a unit is its offset plus its votes:
+A **lookup** takes up to six input bits as an address. For each unit it has a table with one counter per address, and it votes for the unit if the counter at the current address is not negative. Lookups that read pixels [share their tables](#shared-tables) in groups of four. The **score** of a unit is its offset plus its votes:
 
 ```
 score(u) = offset(u) + number of lookups l with counter(l, u, address(l)) ≥ 0
@@ -46,16 +46,16 @@ All images of a batch get their scores first. Then the corrections go from the t
 
 ## An example
 
-The network in [Network format](network-format.md#example) gets a training image of a 4 that looks a little like a 7. These are the same four steps:
+The network in [Network format](network-format.md#example) gets a training image of a 3 that looks a little like a 5. These are the same four steps:
 
-1. **Classes.** The 432 class lookups have a spread of 10, so every score should be more than 30 away from zero. The 4 has a score of only 18 and the 7 one of −20, so the 4 gets a correction of +16 and the 7 one of −16. All other classes are low enough.
-2. **Pulls.** Output 7136 is on if the first unit of the third hidden layer has a score of at least 5. If it is on, the 7 gets a vote, and if it is off, the 4 gets one. So the pull is 16 · (0 − 1) − 16 · (1 − 0) = −32.
-3. **Counters.** In each of the 432 lookups, the counter of the 4 rises by 16, and that of the 7 falls by 16.
-4. **Hidden units.** The unit's outputs for the levels 0 and −5 have pulls of −32 as well. But the score is −7, more than one spread of 5 away from both 5 and 0, so only the last pull counts. Ten votes depend on each output, one per class, and the root of 10 is rounded down to 3. So this unit gets a correction of −32 / 3, which becomes −10, and each of its 128 lookups takes 10 from the counter that the image has reached.
+1. **Classes.** The 864 class lookups have a spread of 14, so every score should be more than 42 away from zero. The 3 has a score of only 25 and the 5 one of −11, so the 3 gets a correction of +16 and the 5 one of −16. All other classes are low enough.
+2. **Pulls.** Output 7136 is on if the first unit of the second hidden layer has a score of at least 5. If it is on, the 3 gets a vote, and if it is off, the 5 gets one. So the pull is 16 · (1 − 0) − 16 · (0 − 1) = 32.
+3. **Counters.** In each of the 864 lookups, the counter of the 3 rises by 16, and that of the 5 falls by 16.
+4. **Hidden units.** The unit's outputs for the levels 0 and −5 have pulls of 32 as well. But the score is 1, which is within one spread of 5 from the levels 5 and 0, but not from −5. So only the first two pulls count, and they make 64. Ten votes depend on each output, one per class, and the root of 10 is rounded down to 3. So this unit gets a correction of 64 / 3, which becomes 21, and each of its 128 lookups adds 21 to the counter that the image has reached.
 
 ## Keeping units useful
 
-- **Start.** Units of the last hidden layer that vote alike also get the same corrections, so they would stay alike forever. Hidden units therefore start as different rows of a Hadamard matrix: the counter of unit *u* at address *a* of lookup *l* is −1 if the binary number (*l* XOR *a*) AND (*u* + 1) has an odd number of ones, and 0 otherwise. Any two units then vote alike in exactly half of all cases. The counters of the classes simply start at 0. All offsets start at minus half of the lookups, so that coin tosses would give a score of zero.
+- **Start.** Units of the last hidden layer that vote alike also get the same corrections, so they would stay alike forever. Hidden units therefore start as different rows of a Hadamard matrix: the counter of unit *u* at address *a* of lookup *l* is −1 if the binary number (*l* XOR *a*) AND (*u* + 1) has an odd number of ones, and 0 otherwise. In a group that shares its tables, *l* is the number of the group. Any two units then vote alike in exactly half of all cases. The counters of the classes simply start at 0. All offsets start at minus half of the lookups, so that coin tosses would give a score of zero.
 - **Balance.** A unit that is on for all images tells nothing. The offset is one more counter, which every image reaches, so it moves in steps of only 1/1024 of a vote, and the score takes its whole part. For hidden units it also moves a little against the sign of the score, until about half of the scores are positive. This is the only step that does not follow the corrections, but it too leaves out the images that teach nothing.
 - **Constant pixels.** Where all images of a batch are the same, such as at a black border, a lookup is nothing but a second offset, and it learns nothing from this batch. Otherwise hundreds of these lookups would move in step and change their votes all at once, which can drown all others.
 - **Calming down.** The strength of the class corrections and of the balance falls to 1 in the second half of the training, so the last images do not count more than all others.
@@ -64,8 +64,16 @@ The network in [Network format](network-format.md#example) gets a training image
 
 Fixed rules decide what each lookup reads, and the images come in the order of the dataset, again and again. [Wiring](../src/LookupNetworks.Training/Counting/Wiring.cs) has two such rules:
 
-- **First layer:** the blocks take turns on nine windows of 14 × 14 pixels, which overlap by half. Each window holds 16 patches of 8 × 8 pixels, two pixels apart. A block has one lookup for each patch and each plane, and it reads six pixels there. All 74,974,368 ways to pick six of 64 pixels stand in [one list](https://en.wikipedia.org/wiki/Combinatorial_number_system). Every lookup gets 16 candidates from it, and the candidates of all lookups are spread evenly over the whole list. Of these 16, a lookup keeps the one that on its own would classify the most of the first 5,120 images. That needs only class counts. More candidates take longer and hardly change the accuracy.
+- **First layer:** the blocks take turns on nine windows of 14 × 14 pixels, which overlap by half. In every corner of a window lie four patches of 8 × 8 pixels, one pixel apart. A block has four lookups for each corner and each plane. They read the same six places, each in its own patch, and share their tables. All 74,974,368 ways to pick six of 64 places stand in [one list](https://en.wikipedia.org/wiki/Combinatorial_number_system). Every group of four gets 16 candidates from it, and the candidates of all groups are spread evenly over the whole list. Of these 16, a group keeps the one whose lookups would classify the most of the first 5,120 images if each had to do it alone. That needs only class counts. More candidates take longer and hardly change the accuracy.
 - **Further layers:** the outputs of all hidden layers below form one list, because in a mere chain of layers [likeness fades](theory.md#overlap-as-probability). They are dealt in equal steps, from block to block and from unit to unit, until each has been read once. The next round takes another step, so the lookups combine other outputs. A lookup never reads the same unit twice.
+
+### Shared tables
+
+A stroke that moves by a single pixel changes many addresses, although it is still the same stroke. Four lookups with the same tables make up for a part of this. If the image moves by one pixel to the side, up or down, two of them reach the addresses that the other two had reached before, so at least half of their votes stay. Every counter also learns from four places instead of one.
+
+All four belong to the same block, so they vote for the same units. Where they reach the same address, its counter decides four votes, and it also takes the correction four times, as the [chain rule](theory.md#why-this-is-backpropagation) demands.
+
+Convolutional networks go much further with this idea and use the same weights everywhere in the image. With the same number of votes, lookups that do so make more mistakes on the clothes and the characters, and so do those that share their tables in a whole window. The images are centred, so each place has its own typical strokes, and a table that serves distant places cannot specialize in any of them.
 
 ## Whole numbers and their limits
 
@@ -84,7 +92,7 @@ How many layers a dataset needs cannot be read from its images. [ShapeSearch](..
 
 All of them are trained in full. Deep networks learn slowly at first, so a short trial would pick the wrong ones. The test images play no part in the choice.
 
-Depth pays when evidence from different places has to be combined, as in the digit sums. The [limit of single layers](theory.md#limits) has been known since 1969. Pictures of single objects gain much less. Networks with more than three hidden layers learn as well, but none of these datasets gains from them.
+Depth pays when evidence from different places has to be combined, as in the digit sums. The [limit of single layers](theory.md#limits) has been known since 1969. Pictures of single objects gain much less. Networks with more than three hidden layers learn as well, but none of these datasets gains noticeably from them.
 
 ## The dense network
 

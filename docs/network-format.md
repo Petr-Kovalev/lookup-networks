@@ -14,20 +14,20 @@ This network recognises handwritten digits. The program of this repository has t
     {
       "blocks": [
         {
-          "inputs": [[28, 31, 62, 169, 170, 203], /* 127 more */],
-          "tables": [[6148914686941549909, 3689348741727466290, /* 14 more */], /* 127 more */],
-          "offsets": [-112, -36, /* 14 more */]
+          "inputs": [[32, 87, 140, 169, 170, 203], [33, 88, 141, 170, 171, 204], /* 126 more */],
+          "tables": [[6076575622221878613, 3689067339765134131, /* 14 more */], /* 127 more */],
+          "offsets": [-105, -111, /* 14 more */]
         },
-        /* 8 more */
+        /* 17 more */
       ],
       "levels": [5, 0, -5]
     },
-    /* 2 more */
+    /* 1 more */
   ],
   "classBlock": {
-    "inputs": [[7136], [7137], /* 430 more */],
-    "tables": [[2, 0, 2, 0, 1, 1, 2, 2, 1, 1], /* 431 more */],
-    "offsets": [-217, -217, -217, -217, -217, -217, -217, -217, -217, -217]
+    "inputs": [[7136], [7137], /* 862 more */],
+    "tables": [[0, 2, 1, 2, 0, 1, 2, 1, 2, 2], /* 863 more */],
+    "offsets": [-433, -433, -433, -433, -433, -433, -433, -433, -433, -433]
   }
 }
 ```
@@ -49,10 +49,10 @@ Table numbers use all 64 bits, more than the numbers of JavaScript can hold exac
 
 ## Meaning
 
-- **Numbers:** the network inputs come first, starting at 0. The hidden outputs follow layer by layer, block by block, unit by unit and level by level. A layer can read everything that comes before it. In the example, the first unit has the outputs 6272 to 6274. Every layer has 9 blocks × 16 units × 3 levels = 432 outputs, so those of the second layer start at 6704, and those of the third at 7136.
-- **Votes:** the first lookup tells which of six pixels are [bright](learning.md#from-pixels-to-bits). If only its inputs 31 and 169 are on, its address is 2 + 8 = 10. Bit 10 of the first table is 1, so the first unit gets a vote.
-- **Scores:** the score of a unit is its offset plus its votes, one vote of 0 or 1 per lookup. The first unit starts at −112 and has 128 lookups, so its score is between −112 and 16. Its outputs tell whether it reaches 5, 0 and −5.
-- **Classes:** the class with the highest score wins, and the first one wins a tie. The first lookup of the class block reads only output 7136. A table of 2 gives a vote if this output is on, and a table of 1 if it is off. So the digits 0, 2, 6 and 7 get a vote if the first unit of the third layer reaches 5, the digits 4, 5, 8 and 9 get one if it does not, and the 1 and the 3 never get one.
+- **Numbers:** the network inputs come first, starting at 0. The hidden outputs follow layer by layer, block by block, unit by unit and level by level. A layer can read everything that comes before it. In the example, the first unit has the outputs 6272 to 6274. Each layer has 18 blocks × 16 units × 3 levels = 864 outputs, so those of the second layer start at 7136.
+- **Votes:** the first lookup tells which of six pixels are [bright](learning.md#from-pixels-to-bits). If only its inputs 87 and 169 are on, its address is 2 + 8 = 10. Bit 10 of the first table is 1, so the first unit gets a vote. The second lookup reads the pixels to the right of these six. It has the same tables, because [the two have learned together](learning.md#shared-tables), and the file repeats them for every lookup.
+- **Scores:** the score of a unit is its offset plus its votes, one vote of 0 or 1 per lookup. The first unit starts at −105 and has 128 lookups, so its score is between −105 and 23. Its outputs tell whether it reaches 5, 0 and −5.
+- **Classes:** the class with the highest score wins, and the first one wins a tie. The first lookup of the class block reads only output 7136. A table of 2 gives a vote if this output is on, and a table of 1 if it is off. So the digits 1, 3, 6, 8 and 9 get a vote if the first unit of the second layer reaches 5, the digits 2, 5 and 7 get one if it does not, and the 0 and the 4 never get one.
 - **Scales:** if input 0 of the example is on, the first pixel has a brightness of at least 160. Input 784 is on from 32, so it is then on as well, and `[0, 784]` would be a scale. The file has none, because no lookup reads two inputs of the same scale, and scales make no difference elsewhere.
 
 ## Limits

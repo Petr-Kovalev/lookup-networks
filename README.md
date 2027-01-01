@@ -10,14 +10,14 @@ One run does all of this for four image datasets. Three are part of the reposito
 
 | Dataset | Lookup network | Dense network | Time per image |
 |---|---|---|---|
-| QMNIST, handwritten digits | 98.60 % | 98.12 % | 804 ns |
-| Fashion-MNIST, pictures of clothes | 90.86 % | 88.68 % | 564 ns |
-| Oracle-MNIST, characters from ancient China | 87.33 % | 79.83 % | 586 ns |
-| Digit sums, two digits and the last digit of their sum | 92.89 % | 89.62 % | 766 ns |
+| QMNIST, handwritten digits | 98.95 % | 98.10 % | 1,058 ns |
+| Fashion-MNIST, pictures of clothes | 91.01 % | 88.68 % | 616 ns |
+| Oracle-MNIST, characters from ancient China | 88.50 % | 79.83 % | 1,150 ns |
+| Digit sums, two digits and the last digit of their sum | 93.08 % | 89.62 % | 704 ns |
 
 The percentages are the shares of the test images that get the right class. The [dense network](docs/learning.md#the-dense-network) is an ordinary fully connected one with 1,024 units per hidden layer. It learns from the same images, but as grey pixels. If it gets the bits of the lookups instead, it comes close to them on Fashion-MNIST, but not on the other three. The time is that of the generated code on one core of an AMD EPYC 7502P, in the fastest of 20 rounds. Turning the pixels into bits takes about 400 ns more. The dense network, which the program does not time, needs about 40,000 to 80,000 ns on the same core.
 
-Published results for comparison. The 10,000 test digits of MNIST are the first ones of QMNIST's, and of these the lookup network gets 98.9 % right:
+Published results for comparison. The 10,000 test digits of MNIST are the first ones of QMNIST's, and of these the lookup network gets 99.0 % right:
 
 | | MNIST | Fashion-MNIST | Oracle-MNIST |
 |---|---|---|---|
@@ -52,31 +52,31 @@ The digit sums and the end of the output (the other three datasets look the same
 Lookup networks that learn by counting, and become fast code without tables or arithmetic
 
 Digit sums: two small handwritten digits, and the answer is the last digit of their sum
-  Trying 10 networks on images that they have not seen: done (30.6 s)
+  Trying 10 networks on images that they have not seen: done (31.1 s)
        Hidden layers   Lookups per layer   Votes per image   Right answers
-                   0               1,152            11,520         13.81 %
-                   0               2,304            23,040         15.16 %
-                   0               4,608            46,080         15.34 %
-                   0               9,216            92,160         15.64 %
-                   1               1,152            22,752         18.28 %
-                   1               2,304            45,504         25.58 %
-                   1               4,608            91,008         28.01 %
-                   2               1,152            41,184         92.31 %
-                   2               2,304            82,368         92.98 %
+                   0               1,152            11,520         12.41 %
+                   0               2,304            23,040         12.16 %
+                   0               4,608            46,080         13.17 %
+                   0               9,216            92,160         13.25 %
+                   1               1,152            22,752         18.36 %
+                   1               2,304            45,504         23.75 %
+                   1               4,608            91,008         30.37 %
+                   2               1,152            41,184         92.78 %
+                   2               2,304            82,368         93.45 %
   ->               3               1,152            59,616         93.34 %
-  Training the chosen network with all images: 92.89 % of the test images right (5.6 s)
-  Training a dense floating-point network for comparison: 89.62 % of the test images right (30.1 s)
-  Compiling the lookup network: 774,101 logic operations (17.9 s)
-  Checking the machine code: the same answers as the lookup network for 40,000 images (2.6 s)
-  One core needs 766 ns per image, after 413 ns for turning its pixels into bits.
+  Training the chosen network with all images: 93.08 % of the test images right (6.3 s)
+  Training a dense floating-point network for comparison: 89.62 % of the test images right (35.7 s)
+  Compiling the lookup network: 769,747 logic operations (19.0 s)
+  Checking the machine code: the same answers as the lookup network for 40,000 images (2.4 s)
+  One core needs 704 ns per image, after 406 ns for turning its pixels into bits.
 
   Dataset         Hidden layers   Lookups per layer   Lookup network   Dense network   Operations   Time per image
-  QMNIST                      3               1,152          98.60 %         98.12 %      821,260           804 ns
-  Fashion-MNIST               0               4,608          90.86 %         88.68 %      737,120           564 ns
-  Oracle-MNIST                0               4,608          87.33 %         79.83 %      745,708           586 ns
-  Digit sums                  3               1,152          92.89 %         89.62 %      774,101           766 ns
+  QMNIST                      2               2,304          98.95 %         98.10 %    1,077,863         1,058 ns
+  Fashion-MNIST               0               4,608          91.01 %         88.68 %      737,922           616 ns
+  Oracle-MNIST                0               9,216          88.50 %         79.83 %    1,490,819         1,150 ns
+  Digit sums                  3               1,152          93.08 %         89.62 %      769,747           704 ns
 
-All this took 4.8 minutes on 6 logical processors.
+All this took 5.7 minutes on 6 logical processors.
 ```
 
 - **Digit sums** are where hidden layers pay: neither of the two digits says anything about the last digit of their sum, and a lookup only sees a small part of the image. Without hidden layers, the answers are hardly better than guessing. A single one helps little: each of its units sees only a quarter of the image, and the classes can only add up what the units say.

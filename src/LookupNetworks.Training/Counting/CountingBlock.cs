@@ -18,15 +18,18 @@ internal sealed class CountingBlock
 
     private const int BatchSize = ImageBatch.Size;
     private const int OffsetSteps = 1024;
+
+    // A multiple of the lookups per table, so no table belongs to two slices.
     private const int LookupsPerSlice = 128;
 
     private readonly int[][] _inputs;
+    private readonly int _lookupsPerTable;
     private readonly int _addressCount;
 
     // By lookup and image, from the last count of votes.
     private readonly byte[] _addresses;
 
-    // By lookup and address, with one lane per unit.
+    // By table and address, with one lane per unit.
     private readonly Vector256<short>[] _counters;
     private readonly int[] _offsets = new int[UnitCount];
 
@@ -35,14 +38,15 @@ internal sealed class CountingBlock
     private readonly Vector256<short>[] _corrections = new Vector256<short>[BatchSize];
     private readonly Lock _scoresLock = new();
 
-    // Every lookup needs the same number of inputs, and none of them twice.
-    internal CountingBlock(int[][] inputs)
+    // Every lookup needs the same number of inputs, and none of them twice. Lookups in a row can share a table if they read pixels.
+    internal CountingBlock(int[][] inputs, int lookupsPerTable = 1)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(inputs.Length, short.MaxValue);
         _inputs = inputs;
+        _lookupsPerTable = lookupsPerTable;
         _addressCount = 1 << inputs[0].Length;
         _addresses = new byte[inputs.Length * BatchSize];
-        _counters = new Vector256<short>[inputs.Length * _addressCount];
+        _counters = new Vector256<short>[inputs.Length / lookupsPerTable * _addressCount];
         Spread = GetRoot(inputs.Length / 4);
 
         // Votes that are coin tosses then give a score of about zero.
@@ -51,15 +55,15 @@ internal sealed class CountingBlock
 
     // Hidden units that vote alike can stay alike forever. These start as the rows of a Hadamard matrix, so any two of them
     // vote alike in half of all cases.
-    internal static CountingBlock CreateHidden(int[][] inputs)
+    internal static CountingBlock CreateHidden(int[][] inputs, int lookupsPerTable = 1)
     {
-        var block = new CountingBlock(inputs);
+        var block = new CountingBlock(inputs, lookupsPerTable);
         for (var place = 0; place < block._counters.Length; place++)
         {
-            var (lookup, address) = Math.DivRem(place, block._addressCount);
+            var (table, address) = Math.DivRem(place, block._addressCount);
             for (var unit = 0; unit < UnitCount; unit++)
             {
-                var isNegative = BitOperations.PopCount((uint)((lookup ^ address) & (unit + 1))) % 2 != 0;
+                var isNegative = BitOperations.PopCount((uint)((table ^ address) & (unit + 1))) % 2 != 0;
                 block._counters[place] = block._counters[place].WithElement(unit, (short)(isNegative ? -1 : 0));
             }
         }
@@ -137,7 +141,8 @@ internal sealed class CountingBlock
     internal LookupBlock ToLookupBlock(int unitCount, int firstInput)
     {
         var units = Enumerable.Range(0, unitCount).ToArray();
-        var tables = _counters.Chunk(_addressCount).Select(counters => Array.ConvertAll(units, unit => GetTable(counters, unit)));
+        var tables = _counters.Chunk(_addressCount).Select(counters => Array.ConvertAll(units, unit => GetTable(counters, unit)))
+            .SelectMany(table => Enumerable.Repeat(table, _lookupsPerTable));
         var inputs = Array.ConvertAll(_inputs, lookupInputs => Array.ConvertAll(lookupInputs, input => firstInput + input));
         return new LookupBlock(inputs, tables.ToArray(), Array.ConvertAll(units, unit => _offsets[unit] / OffsetSteps));
     }
@@ -173,7 +178,7 @@ internal sealed class CountingBlock
 
     private Span<Vector256<short>> GetCounters(int lookup)
     {
-        return _counters.AsSpan(lookup * _addressCount, _addressCount);
+        return _counters.AsSpan(lookup / _lookupsPerTable * _addressCount, _addressCount);
     }
 
     // An input pulls by the number of votes that it alone adds when it changes from 0 to 1, each weighted by the correction of its unit.
