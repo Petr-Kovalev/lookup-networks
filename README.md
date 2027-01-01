@@ -2,6 +2,8 @@
 
 Neural networks whose units count the votes of small lookup tables, instead of adding up weighted inputs. They learn by backpropagation with whole numbers only and without any random numbers, and a compiler turns them into very fast code without tables or arithmetic. Research knows their closest relatives as weightless neural networks or lookup table (LUT) networks.
 
+The article [Learning a binary circuit by counting](https://petr-kovalev.medium.com/learning-a-binary-circuit-by-counting-65e63b840cf9) explains step by step how this works, with pictures.
+
 - **Learning.** Every pixel becomes a few bits. Small lookups read up to six bits each and vote for the classes with single bits, and behind every such bit stands a whole-number counter. Networks can have any number of hidden layers, and each reads all those below it. Corrections of different strength travel down through them, as in any backpropagation.
 - **Compiling.** A trained network is nothing but small logic functions and counts of votes. The compiler finds short formulas for them and writes machine code that classifies 256 images at once. The code always gives exactly the answers of the network.
 - **Choosing.** How many layers and lookups a dataset needs is found out by trying ten networks on images that they have not seen. The search takes the fastest one that is as good as the best, as far as these images can tell.
